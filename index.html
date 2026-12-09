@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="ja" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>English Direct Reading Trainer</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            reading: ['"Inter"', 'Georgia', 'serif'],
+          },
+          keyframes: {
+            fadeInWord: {
+              '0%': { opacity: '0', transform: 'translateY(4px)' },
+              '100%': { opacity: '1', transform: 'translateY(0)' },
+            }
+          },
+          animation: {
+            fadeInWord: 'fadeInWord 0.18s ease-out forwards',
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 flex flex-col">
+
+  <!-- ヘッダー（文言を削除しミニマルなツールバー構成に） -->
+  <header class="sticky top-0 z-20 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- コンパクトアイコン -->
+      <div class="flex items-center gap-2">
+        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-base shadow-sm" aria-hidden="true">
+          →
+        </div>
+      </div>
+
+      <!-- 表示設定ツールバー -->
+      <div class="flex items-center gap-2 sm:gap-3 ml-auto">
+        <!-- フォントサイズ調整 -->
+        <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700" title="英文の文字サイズ">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">A</span>
+          <input id="fontSizeSlider" type="range" min="18" max="38" value="24" class="w-16 sm:w-24 accent-indigo-600 cursor-pointer" aria-label="文字サイズ調整" />
+          <span class="text-sm font-bold text-slate-700 dark:text-slate-200">A</span>
+        </div>
+
+        <!-- 音声読み上げ(TTS)トグル -->
+        <button id="ttsToggleBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition" title="表示した単語・チャンクを自動読み上げ">
+          <span id="ttsIcon">🔇</span>
+          <span class="hidden sm:inline">音声:</span>
+          <span id="ttsStatusText">OFF</span>
+        </button>
+
+        <!-- ダークモード切替 -->
+        <button id="themeToggleBtn" type="button" class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition" aria-label="テーマ切り替え" title="ダークモード／ライトモード切替">
+          <span id="themeIcon" class="text-base leading-none">🌙</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-6 space-y-6">
+
+    <!-- トースト通知（メッセージボックス） -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- セクション1: 英文入力＆設定パネル（折りたたみ可能） -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50/70 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-xs font-bold">1</span>
+          <h2 class="font-bold text-sm sm:text-base">英文の読み込み・区切り設定</h2>
+        </div>
+        <button id="toggleInputPanelBtn" type="button" class="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline px-2 py-1 rounded-lg">
+          入力欄を閉じる ▲
+        </button>
+      </div>
+
+      <div id="inputPanelBody" class="p-5 space-y-4">
+        <!-- サンプルセットボタン群 -->
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">サンプル文をセット:</span>
+          <button type="button" data-sample="standard" class="sample-btn px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-indigo-900/40 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 transition">
+            標準長文（ビジネス・習慣）
+          </button>
+          <button type="button" data-sample="slash" class="sample-btn px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-indigo-900/40 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 transition">
+            スラッシュ（/）区切りサンプル
+          </button>
+          <button type="button" data-sample="story" class="sample-btn px-3 py-1.5 text-xs font-medium rounded-xl bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-indigo-900/40 dark:hover:text-indigo-300 border border-slate-200 dark:border-slate-700 transition">
+            物語・エッセイ長文
+          </button>
+          <button id="clearTextBtn" type="button" class="ml-auto px-3 py-1.5 text-xs font-medium rounded-xl text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 transition">
+            クリア
+          </button>
+        </div>
+
+        <!-- テキスト入力エリア -->
+        <div>
+          <textarea
+            id="sourceTextarea"
+            rows="4"
+            placeholder="ここに練習したい英文を貼り付けてください。チャンク（意味のかたまり）ごとに区切りたい場合は、区切りたい場所に / （スラッシュ）を入れてください。"
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3.5 text-sm sm:text-base text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition leading-relaxed"
+          ></textarea>
+        </div>
+
+        <!-- オプション設定と開始ボタン -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-1">
+          <div class="flex flex-wrap items-center gap-4">
+            <!-- 表示単位モード -->
+            <div class="space-y-1">
+              <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">表示単位モード</span>
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
+                <button type="button" id="modeWordBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">
+                  単語ごと (Word)
+                </button>
+                <button type="button" id="modeChunkBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                  チャンクごと ( / 区切り)
+                </button>
+              </div>
+            </div>
+
+            <!-- 未表示部分の表示方法 -->
+            <div class="space-y-1">
+              <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">未表示テキストの扱い</span>
+              <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200 dark:border-slate-700">
+                <button type="button" id="maskHideBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-300 shadow-sm transition">
+                  完全に隠す
+                </button>
+                <button type="button" id="maskPlaceholderBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+                  下線プレースホルダー (＿＿)
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 練習開始ボタン -->
+          <button
+            id="startPracticeBtn"
+            type="button"
+            class="w-full md:w-auto px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-md shadow-indigo-500/20 transition flex items-center justify-center gap-2"
+          >
+            <span>Start</span>
+            <span>→</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- セクション2: リーディング練習エリア -->
+    <section class="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col">
+      <!-- 進捗ヘッダー -->
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">2</span>
+          <h2 class="font-bold text-sm sm:text-base">リーディングエリア</h2>
+          <span id="currentModeBadge" class="ml-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+            単語ごとモード
+          </span>
+        </div>
+
+        <!-- カウンター・タイマー & 全文読み上げ -->
+        <div class="flex flex-wrap items-center gap-2.5 sm:gap-3">
+          <!-- 経過時間バッジ -->
+          <div id="liveTimerBadge" class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono font-semibold tabular-nums text-slate-700 dark:text-slate-300 flex items-center gap-1.5" title="計測時間">
+            <span id="timerDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="liveTimerText">0.0s</span>
+          </div>
+
+          <button id="speakFullBtn" type="button" class="text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition flex items-center gap-1" title="現在表示されている部分までを読み上げ">
+            <span>🔊</span>
+            <span>表示分を読み上げ</span>
+          </button>
+
+          <div class="text-xs sm:text-sm font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+            進捗: <span id="currentCount" class="text-indigo-600 dark:text-indigo-400 font-bold">0</span> / <span id="totalCount">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- プログレスバー -->
+      <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        <div id="progressBar" class="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-200 ease-out" style="width: 0%;"></div>
+      </div>
+
+      <!-- クリック可能な英文表示キャンバス -->
+      <div
+        id="readingArea"
+        tabindex="0"
+        role="button"
+        aria-label="クリックして次の単語を表示"
+        class="relative min-h-[260px] sm:min-h-[320px] p-6 sm:p-10 cursor-pointer select-none focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500/40 flex flex-col justify-between transition"
+      >
+        <!-- 英文テキストコンテナ -->
+        <div id="textDisplayContainer" class="font-reading leading-[1.9] tracking-wide text-slate-900 dark:text-slate-100 break-words" style="font-size: 24px;">
+          <!-- JSで単語/チャンクが動的に挿入される -->
+        </div>
+
+        <!-- 完了メッセージ＆WPM計測結果（最後まで到達した時に表示） -->
+        <div id="completedBanner" class="hidden mt-8 p-5 sm:p-6 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 shadow-sm space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="text-2xl">🎉</span>
+              <div>
+                <p class="text-base font-bold text-emerald-900 dark:text-emerald-200">最後まで読み切りました！</p>
+                <p id="resultSubMessage" class="text-xs text-emerald-700 dark:text-emerald-400">リーディング速度の計測結果</p>
+              </div>
+            </div>
+            <button type="button" id="bannerResetBtn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+              最初からもう一度 (R)
+            </button>
+          </div>
+
+          <!-- WPM・ワード数・時間の明確な結果カード -->
+          <div id="wpmStatsGrid" class="grid grid-cols-3 gap-2.5 sm:gap-4 pt-1">
+            <div class="p-3 sm:p-4 rounded-xl bg-white dark:bg-slate-900/90 border border-emerald-200/80 dark:border-emerald-800/60 text-center shadow-sm">
+              <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">読書速度 (WPM)</span>
+              <div class="mt-1 flex items-baseline justify-center gap-1">
+                <span id="resultWpmValue" class="text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums">--</span>
+                <span class="text-xs font-bold text-slate-500 dark:text-slate-400">WPM</span>
+              </div>
+            </div>
+
+            <div class="p-3 sm:p-4 rounded-xl bg-white dark:bg-slate-900/90 border border-emerald-200/80 dark:border-emerald-800/60 text-center shadow-sm">
+              <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">総ワード数</span>
+              <div class="mt-1 flex items-baseline justify-center gap-1">
+                <span id="resultWordsValue" class="text-xl sm:text-2xl font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">0</span>
+                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">words</span>
+              </div>
+            </div>
+
+            <div class="p-3 sm:p-4 rounded-xl bg-white dark:bg-slate-900/90 border border-emerald-200/80 dark:border-emerald-800/60 text-center shadow-sm">
+              <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">かかった時間</span>
+              <div class="mt-1 flex items-baseline justify-center gap-1">
+                <span id="resultTimeValue" class="text-xl sm:text-2xl font-extrabold text-slate-800 dark:text-slate-100 tabular-nums">0.0</span>
+                <span id="resultTimeUnit" class="text-xs font-semibold text-slate-500 dark:text-slate-400">秒</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 「すべて表示」を使った場合の案内 -->
+          <div id="skippedStatsNotice" class="hidden p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-emerald-200/70 dark:border-emerald-800/50 text-xs text-slate-600 dark:text-slate-300 text-center">
+            「すべて表示」が使用されたため、WPM・計測時間は記録されていません（総ワード数: <span id="skippedWordsValue" class="font-bold">0</span> words）。
+          </div>
+        </div>
+
+        <!-- 操作ガイドフッター（リーディングエリア内下部） -->
+        <div class="mt-8 pt-4 border-t border-dashed border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400 dark:text-slate-500">
+          <span>💡 この枠内をクリック / タップして次へ進みます</span>
+          <div class="hidden sm:flex items-center gap-3">
+            <span><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[11px]">Space</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[11px]">→</kbd> 次へ</span>
+            <span><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[11px]">←</kbd> 戻る</span>
+            <span><kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[11px]">R</kbd> リセット</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- コントロールボタンバー -->
+      <div class="p-4 sm:px-6 sm:py-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-200 dark:border-slate-800 rounded-b-2xl flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 w-full sm:w-auto">
+          <button
+            id="prevBtn"
+            type="button"
+            class="flex-1 sm:flex-initial px-4 py-3 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 font-semibold text-xs sm:text-sm shadow-sm transition disabled:opacity-40 disabled:pointer-events-none"
+          >
+            ← 1つ戻る
+          </button>
+          <button
+            id="nextBtn"
+            type="button"
+            class="flex-[2] sm:flex-initial px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-bold text-xs sm:text-sm shadow-md shadow-indigo-500/20 transition disabled:opacity-40 disabled:pointer-events-none"
+          >
+            次へ進む (Space / クリック) →
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <button
+            id="showAllBtn"
+            type="button"
+            class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-medium text-xs sm:text-sm transition"
+          >
+            すべて表示
+          </button>
+          <button
+            id="resetBtn"
+            type="button"
+            class="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-slate-300 dark:border-slate-700 font-medium text-xs sm:text-sm transition"
+          >
+            リセット (最初から)
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    /**
+     * 英文直読トレーニングアプリ メインスクリプト
+     * 状態管理、テキストパース（単語/チャンク分割）、時間＆WPM計測、自動スクロール、
+     * キーボード・タッチ操作、Web Speech API読み上げを制御します。
+     */
+    (function () {
+      // サンプル英文データ
+      const SAMPLES = {
+        standard: `Reading English in the original word order is one of the most effective ways to improve your reading speed and comprehension. Many learners tend to translate sentences backward into Japanese, which slows them down significantly. By training your brain to process information chunk by chunk from left to right, you can understand complex articles naturally without stopping.`,
+        slash: `When you read an English article, / try not to look back / at the words you have already passed. / Instead, / focus on grasping the meaning / of each group of words / as they appear in front of you. / With daily practice, / this habit will dramatically increase / both your reading fluency / and your listening comprehension.`,
+        story: `Early one autumn morning, a young architect walked along the quiet river bank before the city woke up. She carried a small leather notebook filled with rough sketches of a bridge that could connect two isolated neighborhoods. Although several experts had told her that the project was too ambitious, she believed that thoughtful design could bring people closer together.`
+      };
+
+      // アプリケーションの状態
+      const state = {
+        rawText: SAMPLES.standard,
+        tokens: [],          // { text: string, isLineBreak: boolean } の配列
+        totalWordCount: 0,   // 正確な総英単語数
+        visibleCount: 0,     // 現在表示されているトークン数
+        mode: 'word',        // 'word' | 'chunk'
+        maskMode: 'hide',    // 'hide' | 'placeholder'
+        ttsEnabled: false,   // 自動読み上げON/OFF
+        fontSize: 24,        // px
+        isInputOpen: true,
+
+        // 時間計測・WPM用ステート
+        startTime: null,     // performance.now()
+        endTime: null,       // performance.now()
+        timerInterval: null, // 経過表示用インターバルID
+        isShowAllUsed: false // 「すべて表示」を使ったかどうか
+      };
+
+      // DOM要素の参照
+      const els = {
+        sourceTextarea: document.getElementById('sourceTextarea'),
+        startPracticeBtn: document.getElementById('startPracticeBtn'),
+        clearTextBtn: document.getElementById('clearTextBtn'),
+        sampleBtns: document.querySelectorAll('.sample-btn'),
+        toggleInputPanelBtn: document.getElementById('toggleInputPanelBtn'),
+        inputPanelBody: document.getElementById('inputPanelBody'),
+
+        modeWordBtn: document.getElementById('modeWordBtn'),
+        modeChunkBtn: document.getElementById('modeChunkBtn'),
+        maskHideBtn: document.getElementById('maskHideBtn'),
+        maskPlaceholderBtn: document.getElementById('maskPlaceholderBtn'),
+        currentModeBadge: document.getElementById('currentModeBadge'),
+
+        readingArea: document.getElementById('readingArea'),
+        textDisplayContainer: document.getElementById('textDisplayContainer'),
+        completedBanner: document.getElementById('completedBanner'),
+        bannerResetBtn: document.getElementById('bannerResetBtn'),
+
+        // 計測・WPM結果表示要素
+        liveTimerText: document.getElementById('liveTimerText'),
+        timerDot: document.getElementById('timerDot'),
+        wpmStatsGrid: document.getElementById('wpmStatsGrid'),
+        skippedStatsNotice: document.getElementById('skippedStatsNotice'),
+        skippedWordsValue: document.getElementById('skippedWordsValue'),
+        resultWpmValue: document.getElementById('resultWpmValue'),
+        resultWordsValue: document.getElementById('resultWordsValue'),
+        resultTimeValue: document.getElementById('resultTimeValue'),
+        resultTimeUnit: document.getElementById('resultTimeUnit'),
+
+        currentCount: document.getElementById('currentCount'),
+        totalCount: document.getElementById('totalCount'),
+        progressBar: document.getElementById('progressBar'),
+
+        prevBtn: document.getElementById('prevBtn'),
+        nextBtn: document.getElementById('nextBtn'),
+        showAllBtn: document.getElementById('showAllBtn'),
+        resetBtn: document.getElementById('resetBtn'),
+
+        fontSizeSlider: document.getElementById('fontSizeSlider'),
+        ttsToggleBtn: document.getElementById('ttsToggleBtn'),
+        ttsIcon: document.getElementById('ttsIcon'),
+        ttsStatusText: document.getElementById('ttsStatusText'),
+        speakFullBtn: document.getElementById('speakFullBtn'),
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+        themeIcon: document.getElementById('themeIcon'),
+        toastContainer: document.getElementById('toastContainer')
+      };
+
+      /**
+       * トースト通知を表示（alertの代替）
+       */
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const bgClass = type === 'error'
+          ? 'bg-rose-600 text-white'
+          : 'bg-slate-800 dark:bg-slate-700 text-white';
+        toast.className = `${bgClass} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-medium transition-opacity duration-300`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0');
+          setTimeout(() => toast.remove(), 300);
+        }, 2400);
+      }
+
+      /**
+       * Web Speech API を使用した英語音声読み上げ
+       */
+      function speakText(text) {
+        if (!('speechSynthesis' in window)) return;
+        const cleanText = text.replace(/\//g, ' ').trim();
+        if (!cleanText) return;
+
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(cleanText);
+        utterance.lang = 'en-US';
+        utterance.rate = 1.0;
+
+        const voices = window.speechSynthesis.getVoices();
+        const enVoice = voices.find(v => v.lang.startsWith('en-US')) || voices.find(v => v.lang.startsWith('en'));
+        if (enVoice) utterance.voice = enVoice;
+
+        window.speechSynthesis.speak(utterance);
+      }
+
+      /**
+       * トークン配列から正確な英単語数をカウントする
+       * （チャンクモード時でもスペース区切り・記号除去により実ワード数を算出）
+       */
+      function countWordsInTokens(tokens) {
+        let count = 0;
+        tokens.forEach(token => {
+          const words = token.text
+            .replace(/\//g, ' ')
+            .trim()
+            .split(/\s+/)
+            .map(w => w.replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, ''))
+            .filter(w => w.length > 0);
+          count += words.length;
+        });
+        return count;
+      }
+
+      /**
+       * 経過時間のフォーマット（バッジ表示用: e.g. "12.4s" or "1:05.2"）
+       */
+      function formatBadgeTime(seconds) {
+        if (seconds < 60) {
+          return `${seconds.toFixed(1)}s`;
+        }
+        const mins = Math.floor(seconds / 60);
+        const remSecs = (seconds % 60).toFixed(1).padStart(4, '0');
+        return `${mins}:${remSecs}`;
+      }
+
+      /**
+       * タイマーをリセットして停止する
+       */
+      function resetTimer() {
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        state.startTime = null;
+        state.endTime = null;
+        state.isShowAllUsed = false;
+        els.liveTimerText.textContent = '0.0s';
+        els.timerDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+      }
+
+      /**
+       * 読み始めのタイマーを開始する（すでに計測中なら何もしない）
+       */
+      function startTimerIfNeeded() {
+        if (state.startTime !== null || state.isShowAllUsed) return;
+        state.startTime = performance.now();
+        state.endTime = null;
+        els.timerDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+
+        state.timerInterval = setInterval(() => {
+          if (state.startTime !== null && state.endTime === null) {
+            const elapsedSec = (performance.now() - state.startTime) / 1000;
+            els.liveTimerText.textContent = formatBadgeTime(elapsedSec);
+          }
+        }, 100);
+      }
+
+      /**
+       * 読み終わりのタイマーを停止し、結果を表示する
+       */
+      function finishTimerAndDisplayStats() {
+        if (state.timerInterval) {
+          clearInterval(state.timerInterval);
+          state.timerInterval = null;
+        }
+        els.timerDot.className = 'w-2 h-2 rounded-full bg-indigo-500';
+
+        // 「すべて表示」を使った場合はWPM算出をスキップ
+        if (state.isShowAllUsed || state.startTime === null) {
+          els.wpmStatsGrid.classList.add('hidden');
+          els.skippedStatsNotice.classList.remove('hidden');
+          els.skippedWordsValue.textContent = state.totalWordCount;
+          els.liveTimerText.textContent = '--';
+          return;
+        }
+
+        if (state.endTime === null) {
+          state.endTime = performance.now();
+        }
+
+        const elapsedSeconds = Math.max(0.1, (state.endTime - state.startTime) / 1000);
+        const wpm = Math.round((state.totalWordCount / elapsedSeconds) * 60);
+
+        els.liveTimerText.textContent = formatBadgeTime(elapsedSeconds);
+        els.wpmStatsGrid.classList.remove('hidden');
+        els.skippedStatsNotice.classList.add('hidden');
+
+        els.resultWpmValue.textContent = wpm.toLocaleString();
+        els.resultWordsValue.textContent = state.totalWordCount.toLocaleString();
+
+        if (elapsedSeconds < 60) {
+          els.resultTimeValue.textContent = elapsedSeconds.toFixed(1);
+          els.resultTimeUnit.textContent = '秒';
+        } else {
+          const mins = Math.floor(elapsedSeconds / 60);
+          const secs = (elapsedSeconds % 60).toFixed(1);
+          els.resultTimeValue.textContent = `${mins}分${secs}`;
+          els.resultTimeUnit.textContent = '秒';
+        }
+      }
+
+      /**
+       * 最新の表示要素・完了バナーが見切れないように自動スクロールする
+       */
+      function autoScrollToLatest(targetEl) {
+        if (!targetEl) return;
+
+        requestAnimationFrame(() => {
+          const rect = targetEl.getBoundingClientRect();
+          const viewportHeight = window.innerHeight;
+          const headerOffset = 84; // 固定ヘッダー分の余裕
+          const bottomMargin = 140; // 下部操作バー・視認余白分の余裕
+
+          if (rect.bottom > viewportHeight - bottomMargin) {
+            const scrollAmount = rect.bottom - (viewportHeight - bottomMargin);
+            window.scrollBy({
+              top: scrollAmount,
+              behavior: 'smooth'
+            });
+          } else if (rect.top < headerOffset) {
+            const scrollAmount = rect.top - headerOffset - 24;
+            window.scrollBy({
+              top: scrollAmount,
+              behavior: 'smooth'
+            });
+          }
+        });
+      }
+
+      /**
+       * テキストをモード（単語ごと / チャンクごと）に応じてトークン配列に分割
+       */
+      function parseTextToTokens(text, mode) {
+        const normalized = text.replace(/\r\n/g, '\n').trim();
+        if (!normalized) return [];
+
+        const lines = normalized.split('\n');
+        const result = [];
+
+        lines.forEach((line, lineIdx) => {
+          const trimmedLine = line.trim();
+          if (trimmedLine.length > 0) {
+            if (mode === 'word') {
+              const words = trimmedLine
+                .split(/\s+/)
+                .map(w => w.replace(/^\/+|\/+$/g, ''))
+                .filter(w => w.length > 0);
+
+              words.forEach(w => {
+                result.push({ text: w, isLineBreak: false });
+              });
+            } else {
+              const chunks = trimmedLine
+                .split('/')
+                .map(c => c.trim())
+                .filter(c => c.length > 0);
+
+              chunks.forEach(c => {
+                result.push({ text: c, isLineBreak: false });
+              });
+            }
+          }
+
+          if (lineIdx < lines.length - 1 && result.length > 0) {
+            result[result.length - 1].isLineBreak = true;
+          }
+        });
+
+        return result;
+      }
+
+      /**
+       * リーディング画面の描画更新
+       */
+      function renderReadingArea(animateLast = false, shouldAutoScroll = false) {
+        const container = els.textDisplayContainer;
+        container.innerHTML = '';
+
+        const total = state.tokens.length;
+        const current = state.visibleCount;
+
+        // カウンター & プログレス更新
+        els.currentCount.textContent = current;
+        els.totalCount.textContent = total;
+        const percent = total > 0 ? Math.round((current / total) * 100) : 0;
+        els.progressBar.style.width = `${percent}%`;
+
+        // ボタン活性/非活性
+        els.prevBtn.disabled = current <= 0;
+        els.nextBtn.disabled = current >= total;
+
+        let latestSpanEl = null;
+
+        if (total === 0) {
+          els.completedBanner.classList.add('hidden');
+          container.innerHTML = `<p class="text-slate-400 dark:text-slate-500 text-base font-sans">上の入力欄に英文を入力し、「Start」を押してください。</p>`;
+          return;
+        }
+
+        // トークン描画
+        state.tokens.forEach((token, idx) => {
+          const isVisible = idx < current;
+          const isLatest = idx === current - 1;
+
+          if (isVisible) {
+            const span = document.createElement('span');
+            span.textContent = token.text;
+
+            if (state.mode === 'chunk') {
+              span.className = [
+                'inline-block mr-2 mb-1.5 px-2 py-0.5 rounded-lg transition-colors',
+                isLatest && animateLast
+                  ? 'bg-indigo-100/90 dark:bg-indigo-900/60 text-indigo-950 dark:text-indigo-100 animate-fadeInWord'
+                  : 'bg-slate-100/70 dark:bg-slate-800/70'
+              ].join(' ');
+            } else {
+              span.className = [
+                'inline-block mr-[0.32em] rounded px-0.5 transition-colors',
+                isLatest && animateLast
+                  ? 'bg-indigo-100/90 dark:bg-indigo-900/60 text-indigo-900 dark:text-indigo-200 animate-fadeInWord'
+                  : ''
+              ].join(' ');
+            }
+
+            if (isLatest) {
+              latestSpanEl = span;
+            }
+
+            container.appendChild(span);
+
+            if (token.isLineBreak) {
+              container.appendChild(document.createElement('br'));
+            }
+          } else if (state.maskMode === 'placeholder') {
+            const placeholder = document.createElement('span');
+            const dashLen = Math.max(2, Math.min(token.text.length, 18));
+            placeholder.textContent = '_'.repeat(dashLen);
+            placeholder.className = 'inline-block mr-[0.35em] text-slate-300 dark:text-slate-700 select-none tracking-tighter';
+            container.appendChild(placeholder);
+
+            if (token.isLineBreak) {
+              container.appendChild(document.createElement('br'));
+            }
+          }
+        });
+
+        // 最初の1語目がまだ表示されていない場合の案内表示
+        if (current === 0 && state.maskMode === 'hide') {
+          const hint = document.createElement('div');
+          hint.className = 'flex items-center gap-2 text-slate-400 dark:text-slate-500 text-base sm:text-lg font-sans py-4';
+          hint.innerHTML = `<span class="inline-block w-2.5 h-2.5 rounded-full bg-indigo-500 animate-pulse"></span><span>クリックまたは <kbd class="px-2 py-0.5 text-xs rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700">Space</kbd> キーで最初の${state.mode === 'word' ? '単語' : 'チャンク'}を表示します（同時に計測開始）</span>`;
+          container.appendChild(hint);
+        }
+
+        // 完了バナー表示制御 & WPM確定
+        if (total > 0 && current === total) {
+          finishTimerAndDisplayStats();
+          els.completedBanner.classList.remove('hidden');
+          if (shouldAutoScroll) {
+            autoScrollToLatest(els.completedBanner);
+          }
+        } else {
+          els.completedBanner.classList.add('hidden');
+          if (shouldAutoScroll && latestSpanEl) {
+            autoScrollToLatest(latestSpanEl);
+          }
+        }
+      }
+
+      /**
+       * 1つ次へ進める
+       */
+      function stepForward() {
+        if (state.visibleCount >= state.tokens.length) return;
+
+        // 最初の1つを表示した瞬間にタイマー開始
+        if (state.visibleCount === 0) {
+          startTimerIfNeeded();
+        }
+
+        const nextToken = state.tokens[state.visibleCount];
+        state.visibleCount++;
+        renderReadingArea(true, true);
+
+        if (state.ttsEnabled && nextToken) {
+          speakText(nextToken.text);
+        }
+      }
+
+      /**
+       * 1つ前へ戻る
+       */
+      function stepBackward() {
+        if (state.visibleCount <= 0) return;
+        // 完了状態から戻った場合は終了時刻をクリアしてタイマー再開
+        if (state.visibleCount === state.tokens.length && state.endTime !== null) {
+          state.endTime = null;
+          if (!state.timerInterval && state.startTime !== null) {
+            els.timerDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+            state.timerInterval = setInterval(() => {
+              if (state.startTime !== null && state.endTime === null) {
+                const elapsedSec = (performance.now() - state.startTime) / 1000;
+                els.liveTimerText.textContent = formatBadgeTime(elapsedSec);
+              }
+            }, 100);
+          }
+        }
+        state.visibleCount--;
+        renderReadingArea(false, true);
+      }
+
+      /**
+       * すべて表示する
+       */
+      function showAll() {
+        if (state.tokens.length === 0) return;
+        if (state.visibleCount < state.tokens.length) {
+          state.isShowAllUsed = true;
+        }
+        state.visibleCount = state.tokens.length;
+        renderReadingArea(false, true);
+      }
+
+      /**
+       * 最初からリセットする
+       */
+      function resetProgress() {
+        window.speechSynthesis && window.speechSynthesis.cancel();
+        resetTimer();
+        state.visibleCount = 0;
+        renderReadingArea(false, false);
+      }
+
+      /**
+       * テキストを読み込んで練習を初期化する
+       */
+      function loadAndStart(autoStartFirst = true) {
+        const text = els.sourceTextarea.value;
+        if (!text.trim()) {
+          showToast('英文を入力するか、サンプル文を選択してください', 'error');
+          els.sourceTextarea.focus();
+          return;
+        }
+
+        resetTimer();
+        state.rawText = text;
+        state.tokens = parseTextToTokens(text, state.mode);
+        state.totalWordCount = countWordsInTokens(state.tokens);
+        state.visibleCount = autoStartFirst && state.tokens.length > 0 ? 1 : 0;
+
+        if (state.visibleCount === 1) {
+          startTimerIfNeeded();
+        }
+
+        renderReadingArea(true, autoStartFirst);
+
+        if (autoStartFirst && state.ttsEnabled && state.tokens[0]) {
+          speakText(state.tokens[0].text);
+        }
+
+        showToast(`${state.tokens.length} ${state.mode === 'word' ? '単語' : 'チャンク'}（計 ${state.totalWordCount} words）をセットしました`);
+      }
+
+      /**
+       * 表示単位モード切替UI更新
+       */
+      function setMode(newMode) {
+        state.mode = newMode;
+        const activeClasses = ['bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm'];
+        const inactiveClasses = ['text-slate-600', 'dark:text-slate-400'];
+
+        if (newMode === 'word') {
+          els.modeWordBtn.classList.add(...activeClasses);
+          els.modeWordBtn.classList.remove(...inactiveClasses);
+          els.modeChunkBtn.classList.remove(...activeClasses);
+          els.modeChunkBtn.classList.add(...inactiveClasses);
+          els.currentModeBadge.textContent = '単語ごとモード';
+        } else {
+          els.modeChunkBtn.classList.add(...activeClasses);
+          els.modeChunkBtn.classList.remove(...inactiveClasses);
+          els.modeWordBtn.classList.remove(...activeClasses);
+          els.modeWordBtn.classList.add(...inactiveClasses);
+          els.currentModeBadge.textContent = 'チャンクごと ( / ) モード';
+        }
+
+        if (els.sourceTextarea.value.trim()) {
+          loadAndStart(false);
+        }
+      }
+
+      /**
+       * 未表示マスクモード切替UI更新
+       */
+      function setMaskMode(newMaskMode) {
+        state.maskMode = newMaskMode;
+        const activeClasses = ['bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-300', 'shadow-sm'];
+        const inactiveClasses = ['text-slate-600', 'dark:text-slate-400'];
+
+        if (newMaskMode === 'hide') {
+          els.maskHideBtn.classList.add(...activeClasses);
+          els.maskHideBtn.classList.remove(...inactiveClasses);
+          els.maskPlaceholderBtn.classList.remove(...activeClasses);
+          els.maskPlaceholderBtn.classList.add(...inactiveClasses);
+        } else {
+          els.maskPlaceholderBtn.classList.add(...activeClasses);
+          els.maskPlaceholderBtn.classList.remove(...inactiveClasses);
+          els.maskHideBtn.classList.remove(...activeClasses);
+          els.maskHideBtn.classList.add(...inactiveClasses);
+        }
+
+        renderReadingArea(false, false);
+      }
+
+      // ================= イベントリスナー登録 =================
+
+      // サンプル文ボタン
+      els.sampleBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-sample');
+          els.sourceTextarea.value = SAMPLES[key] || '';
+          if (key === 'slash') {
+            setMode('chunk');
+          } else {
+            setMode('word');
+          }
+          loadAndStart(true);
+        });
+      });
+
+      // クリアボタン
+      els.clearTextBtn.addEventListener('click', () => {
+        els.sourceTextarea.value = '';
+        els.sourceTextarea.focus();
+      });
+
+      // 練習開始ボタン
+      els.startPracticeBtn.addEventListener('click', () => {
+        loadAndStart(true);
+        els.readingArea.focus();
+      });
+
+      // モード切替ボタン
+      els.modeWordBtn.addEventListener('click', () => setMode('word'));
+      els.modeChunkBtn.addEventListener('click', () => setMode('chunk'));
+
+      // マスク切替ボタン
+      els.maskHideBtn.addEventListener('click', () => setMaskMode('hide'));
+      els.maskPlaceholderBtn.addEventListener('click', () => setMaskMode('placeholder'));
+
+      // 入力パネル開閉
+      els.toggleInputPanelBtn.addEventListener('click', () => {
+        state.isInputOpen = !state.isInputOpen;
+        if (state.isInputOpen) {
+          els.inputPanelBody.classList.remove('hidden');
+          els.toggleInputPanelBtn.textContent = '入力欄を閉じる ▲';
+        } else {
+          els.inputPanelBody.classList.add('hidden');
+          els.toggleInputPanelBtn.textContent = '入力欄を開く ▼';
+        }
+      });
+
+      // リーディングエリアのクリック（完了バナー内のボタン除外）
+      els.readingArea.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        stepForward();
+      });
+
+      // コントロールボタン
+      els.nextBtn.addEventListener('click', stepForward);
+      els.prevBtn.addEventListener('click', stepBackward);
+      els.showAllBtn.addEventListener('click', showAll);
+      els.resetBtn.addEventListener('click', resetProgress);
+      els.bannerResetBtn.addEventListener('click', resetProgress);
+
+      // キーボードショートカット（テキストエリア入力中は無効化）
+      document.addEventListener('keydown', (e) => {
+        const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (activeTag === 'textarea' || activeTag === 'input') return;
+
+        if (e.code === 'Space' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          stepForward();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          stepBackward();
+        } else if (e.key === 'r' || e.key === 'R') {
+          e.preventDefault();
+          resetProgress();
+          showToast('最初からリセットしました');
+        }
+      });
+
+      // フォントサイズスライダー
+      els.fontSizeSlider.addEventListener('input', (e) => {
+        state.fontSize = Number(e.target.value);
+        els.textDisplayContainer.style.fontSize = `${state.fontSize}px`;
+      });
+
+      // TTS（自動読み上げ）トグル
+      els.ttsToggleBtn.addEventListener('click', () => {
+        if (!('speechSynthesis' in window)) {
+          showToast('お使いのブラウザは音声読み上げに対応していません', 'error');
+          return;
+        }
+        state.ttsEnabled = !state.ttsEnabled;
+        if (state.ttsEnabled) {
+          els.ttsIcon.textContent = '🔊';
+          els.ttsStatusText.textContent = 'ON';
+          els.ttsToggleBtn.classList.add('border-indigo-500', 'text-indigo-600', 'dark:text-indigo-300');
+          showToast('クリック時の自動音声読み上げをONにしました');
+        } else {
+          window.speechSynthesis.cancel();
+          els.ttsIcon.textContent = '🔇';
+          els.ttsStatusText.textContent = 'OFF';
+          els.ttsToggleBtn.classList.remove('border-indigo-500', 'text-indigo-600', 'dark:text-indigo-300');
+          showToast('自動音声読み上げをOFFにしました');
+        }
+      });
+
+      // 表示分を読み上げボタン
+      els.speakFullBtn.addEventListener('click', () => {
+        if (state.visibleCount === 0) {
+          showToast('まずは単語を表示してください');
+          return;
+        }
+        const visibleText = state.tokens
+          .slice(0, state.visibleCount)
+          .map(t => t.text)
+          .join(' ');
+        speakText(visibleText);
+      });
+
+      // ダークモード切替
+      els.themeToggleBtn.addEventListener('click', () => {
+        const htmlEl = document.documentElement;
+        const isDark = htmlEl.classList.toggle('dark');
+        els.themeIcon.textContent = isDark ? '☀️' : '🌙';
+      });
+
+      // 初期起動時のセットアップ
+      els.sourceTextarea.value = SAMPLES.standard;
+      loadAndStart(false);
+    })();
+  </script>
+</body>
+</html>
